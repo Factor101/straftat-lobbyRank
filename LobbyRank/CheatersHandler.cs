@@ -126,13 +126,15 @@ namespace LobbyRank
             Logger.LogInfo($"Ranks ready: lowestRank={lowestRank}, count={sorted.Length}, offset={_top100CheatersCount}");
         }
 
-        private static int GetNormalizedRank(int rawRank, ulong steamId)
+        private static string GetNormalizedRank(int rawRank, ulong steamId)
         {
-            if (!_isWhitelistReady) return rawRank;
+            if (!_isWhitelistReady) return $"~{rawRank}";
 
-            return WhitelistedNormalizedRanks.TryGetValue(steamId, out var normalizedRank)
+            var rank= WhitelistedNormalizedRanks.TryGetValue(steamId, out var normalizedRank)
                 ? normalizedRank
                 : rawRank - _top100CheatersCount;
+            
+            return $"#{rank}";
         }
     }
 }

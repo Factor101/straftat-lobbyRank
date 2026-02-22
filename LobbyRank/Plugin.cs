@@ -89,7 +89,7 @@ namespace LobbyRank
 
                     var entry = results[0];
                     var displayRank = GetNormalizedRank(entry.Rank, listItem.PlayerSteamID);
-                    var newName = $" {listItem.PlayerName}\n #{displayRank} ({entry.Score})";
+                    var newName = $"{listItem.PlayerName}\n{displayRank} ({entry.Score})";
                     StashedNames[listItem.PlayerSteamID] = newName;
                     listItem.PlayerNameText.text = newName;
                 });
