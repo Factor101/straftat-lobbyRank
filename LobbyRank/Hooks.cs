@@ -2,7 +2,7 @@
 
 
 
-namespace OpponentStatistics
+namespace LobbyRank
 {
     [HarmonyPatch(typeof(PlayerListItem))]
     [HarmonyPatch(nameof(PlayerListItem.SetPlayerValues))]
@@ -15,9 +15,6 @@ namespace OpponentStatistics
     [HarmonyPatch(nameof(LobbyController.UpdatePlayerList))]
     class RemovePlayerHook
     {
-        static void Postfix(LobbyController __instance)
-        {
-            Plugin.ClearStashedNames(__instance);
-        }
+        static void Postfix(LobbyController __instance) => Plugin.ClearStashedNames(__instance);
     }
 }

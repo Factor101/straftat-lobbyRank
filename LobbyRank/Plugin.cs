@@ -10,7 +10,7 @@ using UnityEngine;
 
 [assembly: StraftatMod(isVanillaCompatible: true)]
 
-namespace OpponentStatistics
+namespace LobbyRank
 {
     [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
     public partial class Plugin : BaseUnityPlugin
@@ -31,7 +31,7 @@ namespace OpponentStatistics
             _instance = this;
             Logger = base.Logger;
             Logger.LogInfo($"{MyPluginInfo.PLUGIN_GUID} by forrest loaded, come se fosse antani");
-            var harmony = new Harmony("com.opponentstatistics.patch");
+            var harmony = new Harmony("com.LobbyRank.patch");
             harmony.PatchAll();
             _instance.StartCoroutine(FetchWhiteListCoroutine());
         }

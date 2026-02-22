@@ -6,7 +6,7 @@ using HeathenEngineering.SteamworksIntegration;
 using UnityEngine;
 using UnityEngine.Networking;
 
-namespace OpponentStatistics
+namespace LobbyRank
 {
     public partial class Plugin
     {
