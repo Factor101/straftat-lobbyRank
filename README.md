@@ -23,7 +23,7 @@ The mod retrieves rank and score from the game's leaderboard system via Steamwor
 ## Usage
 1. Install the mod using a compatible mod loader (e.g., BepInEx).
 2. Ensure *STRAFTAT* and Steam are running.
-3. Opponent stats will appear under their names in game or in the tab menu
+3. Opponent stats will appear under their names in the lobby and in the tab menu
 
 ## Notes
 - Requires a working Steam integration for leaderboard data.
