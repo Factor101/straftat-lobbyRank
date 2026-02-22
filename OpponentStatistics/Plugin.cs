@@ -1,57 +1,76 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 using HeathenEngineering.SteamworksIntegration;
 using ComputerysModdingUtilities;
+using UnityEngine;
+
 [assembly: StraftatMod(isVanillaCompatible: true)]
 
 namespace OpponentStatistics
 {
     [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
-    public class Plugin : BaseUnityPlugin
+    public partial class Plugin : BaseUnityPlugin
     {
-        public static new ManualLogSource Logger;
+        private new static ManualLogSource Logger;
+        private static Plugin _instance;
 
         private static readonly AccessTools.FieldRef<Settings, LeaderboardManager> _leaderBoardRef =
             AccessTools.FieldRefAccess<Settings, LeaderboardManager>("leaderboardManager");
 
-        private static readonly AccessTools.FieldRef<LobbyController,List<PlayerListItem>> _playerListItemsRef = AccessTools.FieldRefAccess<LobbyController, List<PlayerListItem>>("PlayerListItems");
+        private static readonly AccessTools.FieldRef<LobbyController, List<PlayerListItem>> _playerListItemsRef =
+            AccessTools.FieldRefAccess<LobbyController, List<PlayerListItem>>("PlayerListItems");
 
-        private static Dictionary<ulong, string> StashedNames = new();
+        private static readonly Dictionary<ulong, string> StashedNames = new();
 
         public void Awake()
         {
+            _instance = this;
             Logger = base.Logger;
             Logger.LogInfo($"{MyPluginInfo.PLUGIN_GUID} by forrest loaded, come se fosse antani");
             var harmony = new Harmony("com.opponentstatistics.patch");
             harmony.PatchAll();
+            _instance.StartCoroutine(FetchWhiteListCoroutine());
         }
+
         public static void ClearStashedNames(LobbyController lobby)
         {
-            // better avoid clearing too often
             if (StashedNames.Count <= 5) return;
-            
-            var playerListItems = _playerListItemsRef(lobby);
-            var unutilizedSteamIDs = StashedNames.Keys.Except(playerListItems.Select(item => item.PlayerSteamID)).ToList();
-            foreach (var id in unutilizedSteamIDs)
+
+            try
             {
-                Logger.LogMessage($"Clearing stashed name for {StashedNames[id]}");
-                StashedNames.Remove(id);
-                Logger.LogMessage($"stashed names are now: { string.Join(", ", StashedNames.Select(kvp => $"{kvp.Value}"))}");
+                var playerListItems = _playerListItemsRef(lobby);
+                var unusedIds = StashedNames.Keys
+                    .Except(playerListItems.Select(item => item.PlayerSteamID))
+                    .ToList();
+
+                foreach (var id in unusedIds)
+                    StashedNames.Remove(id);
+
+                if (unusedIds.Count > 0)
+                    Logger.LogInfo($"Cleared {unusedIds.Count} stashed names, {StashedNames.Count} remaining");
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"Error in ClearStashedNames: {e}");
             }
         }
+
         public static void MaybePatchName(PlayerListItem listItem)
         {
-            
-            if (StashedNames.TryGetValue(listItem.PlayerSteamID, out var stashedName))
+            try
             {
-                listItem.PlayerNameText.text = stashedName;
+                if (StashedNames.TryGetValue(listItem.PlayerSteamID, out var stashedName))
+                    listItem.PlayerNameText.text = stashedName;
+                else
+                    UpdateSingleName(listItem);
             }
-            else
+            catch (Exception e)
             {
-                UpdateSingleName(listItem);
+                Logger.LogError($"Error in MaybePatchName for {listItem.PlayerName}: {e}");
             }
         }
 
@@ -60,19 +79,20 @@ namespace OpponentStatistics
             var lb = _leaderBoardRef(Settings.Instance);
             lb.leaderboard.GetEntries(
                 [UserData.Get(listItem.PlayerSteamID)],
-                delegate(LeaderboardEntry[] r, bool e)
-        {
-                    if (!e)
+                delegate(LeaderboardEntry[] results, bool error)
+                {
+                    if (error || results == null || results.Length == 0)
                     {
-                        Logger.LogMessage($"received LB entry for {listItem.PlayerName}");
-                        var entry = r[0];
-                        var newName = $" {listItem.PlayerName}\n #{entry.Rank} ({entry.Score})";
-                        StashedNames[listItem.PlayerSteamID]=newName;
-                        listItem.PlayerNameText.text = newName;
+                        Logger.LogError($"Couldn't get leaderboard entry for {listItem.PlayerName}");
+                        return;
                     }
-                    else Logger.LogError("couldn't get leaderboard entry for " + listItem.PlayerName);
+
+                    var entry = results[0];
+                    var displayRank = GetNormalizedRank(entry.Rank, listItem.PlayerSteamID);
+                    var newName = $" {listItem.PlayerName}\n #{displayRank} ({entry.Score})";
+                    StashedNames[listItem.PlayerSteamID] = newName;
+                    listItem.PlayerNameText.text = newName;
                 });
         }
-
-        }
     }
+}
