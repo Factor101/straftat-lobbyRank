@@ -80,22 +80,45 @@ namespace LobbyRank
 
         private static void UpdateSingleName(PlayerListItem listItem)
         {
+            var steamId = listItem.PlayerSteamID;  // capture now for callback to protect against stale refs
+            var playerName = listItem.PlayerName;
+
             var lb = _leaderBoardRef(Settings.Instance);
+            if (lb?.leaderboard == null || !lb.leaderboard.Valid)
+            {
+                Logger.LogError($"Leaderboard not ready for {playerName} ({steamId}), skipping");
+                return;
+            }
+
             lb.leaderboard.GetEntries(
                 [UserData.Get(listItem.PlayerSteamID)],
                 delegate (LeaderboardEntry[] results, bool error)
                 {
-                    if (error || results == null || results.Length == 0)
+                    try
                     {
-                        Logger.LogError($"Couldn't get leaderboard entry for {listItem.PlayerName}");
-                        return;
-                    }
+                        if (error || results == null || results.Length == 0)
+                        {
+                            Logger.LogError($"Couldn't get leaderboard entry for {listItem.PlayerName}");
+                            return;
+                        }
 
-                    var entry = results[0];
-                    var displayRank = GetNormalizedRank(entry.Rank, listItem.PlayerSteamID);
-                    var newName = $"{listItem.PlayerName}\n{displayRank} ({entry.Score})";
-                    StashedNames[listItem.PlayerSteamID] = newName;
-                    listItem.PlayerNameText.text = newName;
+                        var entry = results[0];
+                        var displayRank = GetNormalizedRank(entry.Rank, steamId);
+                        var newName = $"{playerName}\n{displayRank} ({entry.Score})";
+                        StashedNames[steamId] = newName;
+
+                        // prevent ui write if li is dead OR points to a different player
+                        if (listItem != null
+                           && listItem.PlayerNameText != null
+                           && listItem.PlayerSteamID == steamId)
+                        {
+                            listItem.PlayerNameText.text = newName;
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogError($"LobbyRank: Error in callback for {listItem.PlayerName}: {e}");
+                    }
                 });
         }
     }
