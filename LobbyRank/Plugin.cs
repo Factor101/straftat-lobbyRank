@@ -21,8 +21,8 @@ namespace LobbyRank
         private static readonly AccessTools.FieldRef<Settings, LeaderboardManager> _leaderBoardRef =
             AccessTools.FieldRefAccess<Settings, LeaderboardManager>("leaderboardManager");
 
-        private static readonly AccessTools.FieldRef<LobbyController, List<PlayerListItem>> _playerListItemsRef =
-            AccessTools.FieldRefAccess<LobbyController, List<PlayerListItem>>("PlayerListItems");
+        private static readonly AccessTools.FieldRef<LobbyController, Dictionary<int, PlayerListItems>> _playerListItemsRef =
+            AccessTools.FieldRefAccess<LobbyController, Dictionary<int, PlayerListItems>>("PlayerIdToListItem");
 
         private static readonly Dictionary<ulong, string> StashedNames = new();
 
@@ -43,8 +43,12 @@ namespace LobbyRank
             try
             {
                 var playerListItems = _playerListItemsRef(lobby);
+                var activeSteamIds = playerListItems.Values
+                        .Select(items => items.PlayerListItem.PlayerSteamID)
+                        .ToHashSet();
+
                 var unusedIds = StashedNames.Keys
-                    .Except(playerListItems.Select(item => item.PlayerSteamID))
+                    .Except(activeSteamIds)
                     .ToList();
 
                 foreach (var id in unusedIds)
@@ -79,7 +83,7 @@ namespace LobbyRank
             var lb = _leaderBoardRef(Settings.Instance);
             lb.leaderboard.GetEntries(
                 [UserData.Get(listItem.PlayerSteamID)],
-                delegate(LeaderboardEntry[] results, bool error)
+                delegate (LeaderboardEntry[] results, bool error)
                 {
                     if (error || results == null || results.Length == 0)
                     {
@@ -96,3 +100,5 @@ namespace LobbyRank
         }
     }
 }
+
+// catjpg was here c:
