@@ -6,7 +6,6 @@ using BepInEx.Logging;
 using HarmonyLib;
 using HeathenEngineering.SteamworksIntegration;
 using ComputerysModdingUtilities;
-using UnityEngine;
 
 [assembly: StraftatMod(isVanillaCompatible: true)]
 
@@ -18,13 +17,8 @@ namespace LobbyRank
         private new static ManualLogSource Logger;
         private static Plugin _instance;
 
-        private static readonly AccessTools.FieldRef<Settings, LeaderboardManager> _leaderBoardRef =
-            AccessTools.FieldRefAccess<Settings, LeaderboardManager>("leaderboardManager");
-
-        private static readonly AccessTools.FieldRef<LobbyController, Dictionary<int, PlayerListItems>> _playerListItemsRef =
-            AccessTools.FieldRefAccess<LobbyController, Dictionary<int, PlayerListItems>>("PlayerIdToListItem");
-
         private static readonly Dictionary<ulong, string> StashedNames = new();
+        private static readonly HashSet<ulong> InFlightFetches = new();
 
         public void Awake()
         {
@@ -38,12 +32,11 @@ namespace LobbyRank
 
         public static void ClearStashedNames(LobbyController lobby)
         {
-            if (StashedNames.Count <= 5) return;
+            if (StashedNames.Count <= 4) return;
 
             try
             {
-                var playerListItems = _playerListItemsRef(lobby);
-                var activeSteamIds = playerListItems.Values
+                var activeSteamIds = lobby.PlayerIdToListItem.Values
                         .Select(items => items.PlayerListItem.PlayerSteamID)
                         .ToHashSet();
 
@@ -52,10 +45,13 @@ namespace LobbyRank
                     .ToList();
 
                 foreach (var id in unusedIds)
+                {
                     StashedNames.Remove(id);
+                    Logger.LogInfo($"removed {id} (no longer in lobby)");
+                }
 
                 if (unusedIds.Count > 0)
-                    Logger.LogInfo($"Cleared {unusedIds.Count} stashed names, {StashedNames.Count} remaining");
+                    Logger.LogInfo($"cleared {unusedIds.Count} stale entries, {StashedNames.Count} remaining ({string.Join(",", StashedNames.Values)})");
             }
             catch (Exception e)
             {
@@ -81,25 +77,30 @@ namespace LobbyRank
         private static void UpdateSingleName(PlayerListItem listItem)
         {
             var steamId = listItem.PlayerSteamID;  // capture now for callback to protect against stale refs
+
+            if (!InFlightFetches.Add(steamId)) return; // early exit in case a fetch is already running
             var playerName = listItem.PlayerName;
 
-            var lb = _leaderBoardRef(Settings.Instance);
+            Logger.LogInfo($"fetching data for {playerName}  ({steamId})");
+
+            var lb = Settings.Instance.leaderboardManager;
             if (lb?.leaderboard == null || !lb.leaderboard.Valid)
             {
-                Logger.LogError($"Leaderboard not ready for {playerName} ({steamId}), skipping");
+                Logger.LogError($"leaderboard not ready [{playerName} ({steamId})]");
+                InFlightFetches.Remove(steamId);
                 return;
             }
 
             lb.leaderboard.GetEntries(
-                [UserData.Get(listItem.PlayerSteamID)],
+                [UserData.Get(steamId)],
                 delegate (LeaderboardEntry[] results, bool error)
                 {
                     try
                     {
                         if (error || results == null || results.Length == 0)
                         {
-                            Logger.LogError($"Couldn't get leaderboard entry for {listItem.PlayerName}");
-                            return;
+                            Logger.LogError($"UpdateSingleName: GetEntries failed for {playerName} ({steamId}) error={error} results={(results == null ? "null" : results.Length.ToString())}, NOT stashing");
+                            return; // inFlight check fulfilled by `finally` block
                         }
 
                         var entry = results[0];
@@ -108,16 +109,20 @@ namespace LobbyRank
                         StashedNames[steamId] = newName;
 
                         // prevent ui write if li is dead OR points to a different player
-                        if (listItem != null
-                           && listItem.PlayerNameText != null
-                           && listItem.PlayerSteamID == steamId)
+                        if (listItem == null || listItem.PlayerNameText == null || listItem.PlayerSteamID != steamId) // different owner could maybe happen with some aggressive pooling? 
                         {
-                            listItem.PlayerNameText.text = newName;
+                            Logger.LogInfo($"UpdateSingleName: skipped UI write for {playerName} ({steamId}), listItem destroyed or different owner ({listItem.PlayerSteamID})");
+                            return;
                         }
+                        listItem.PlayerNameText.text = newName;
                     }
                     catch (Exception e)
                     {
-                        Logger.LogError($"LobbyRank: Error in callback for {listItem.PlayerName}: {e}");
+                        Logger.LogError($"UpdateSingleName: error in callback for {playerName} ({steamId}): {e}");
+                    }
+                    finally
+                    {
+                        InFlightFetches.Remove(steamId);
                     }
                 });
         }

@@ -62,7 +62,7 @@ namespace LobbyRank
                 yield return new WaitUntil(() =>
                 {
                     if (!Settings.Instance) return false;
-                    lb = _leaderBoardRef(Settings.Instance);
+                    lb = Settings.Instance.leaderboardManager;
                     return lb?.leaderboard && lb.leaderboard.Valid;
                 });
 
@@ -148,6 +148,7 @@ namespace LobbyRank
             Logger.LogInfo($"Cheaters in top 10: {_rankOffset} (cachedTop10={CachedTop10Entries.Count})");
 
             _isTop10Ready = true;
+            Logger.LogInfo($"top 10 ready, cleared {StashedNames.Count} cached entries");
             StashedNames.Clear();
         }
 
